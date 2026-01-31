@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Approach Shot Dispersion - Nathan</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+    .green-texture {
+      background: radial-gradient(ellipse at center, #2d8a2d 0%, #228b22 40%, #1e7a1e 100%);
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState } = React;
+
+    const GreenDispersionChart = () => {
+      const [selectedClub, setSelectedClub] = useState(null);
+      const [distance, setDistance] = useState(143); // Default to 7-iron distance
+
+      // Club data based on latest Trackman sessions (Jan 30, 2026)
+      const clubs = [
+        { name: "5-Wood", carry: 182, carryStd: 14.6, side: -8, sideStd: 12, color: "#2563eb", category: "wood" },
+        { name: "7-Wood", carry: 170, carryStd: 14.4, side: -11.8, sideStd: 8.6, color: "#3b82f6", category: "wood" },
+        { name: "5-Hybrid", carry: 169, carryStd: 10.9, side: 1.5, sideStd: 17.2, color: "#8b5cf6", category: "hybrid" },
+        { name: "6-Iron", carry: 152, carryStd: 8.8, side: -15.2, sideStd: 13.6, color: "#059669", category: "iron" },
+        { name: "7-Iron", carry: 143, carryStd: 8.3, side: -13.6, sideStd: 15.3, color: "#10b981", category: "iron" },
+        { name: "8-Iron", carry: 136, carryStd: 12.1, side: -6.2, sideStd: 11.8, color: "#34d399", category: "iron" },
+        { name: "9-Iron", carry: 124, carryStd: 8.6, side: -4.2, sideStd: 9.4, color: "#6ee7b7", category: "iron" },
+        { name: "PW", carry: 113, carryStd: 5.6, side: -5.5, sideStd: 7.5, color: "#f59e0b", category: "wedge" },
+        { name: "50°", carry: 102, carryStd: 4.5, side: -2.3, sideStd: 6.9, color: "#fbbf24", category: "wedge" },
+        { name: "54°", carry: 93, carryStd: 3.4, side: -2.7, sideStd: 7.5, color: "#fcd34d", category: "wedge" },
+        { name: "58°", carry: 87, carryStd: 2.7, side: -3.8, sideStd: 5.4, color: "#fde68a", category: "wedge" },
+      ];
+
+      // Find best club for selected distance
+      const getBestClub = (dist) => {
+        return clubs.reduce((best, club) => {
+          const bestDiff = Math.abs(best.carry - dist);
+          const clubDiff = Math.abs(club.carry - dist);
+          return clubDiff < bestDiff ? club : best;
+        }, clubs[0]);
+      };
+
+      const activeClub = selectedClub || getBestClub(distance);
+
+      const width = 500;
+      const height = 600;
+
+      // Scale: yards to pixels (green-centric view)
+      const scale = 8; // pixels per yard
+      const greenCenterX = width / 2;
+      const greenCenterY = 180;
+
+      // Green dimensions (typical par 4 green ~30y deep, 25y wide)
+      const greenWidth = 28 * scale;
+      const greenHeight = 35 * scale;
+
+      // Pin position (center of green)
+      const pinX = greenCenterX;
+      const pinY = greenCenterY;
+
+      // Calculate where shots land relative to pin
+      const getDispersionPosition = (club) => {
+        // Shot lands at pin distance minus club carry (negative = short, positive = long)
+        const carryDiff = distance - club.carry;
+        const cy = pinY + (carryDiff * scale); // Positive diff = short of pin
+        const cx = pinX + (club.side * scale); // Negative side = left
+        const rx = club.sideStd * scale;
+        const ry = club.carryStd * scale;
+        return { cx, cy, rx, ry };
+      };
+
+      const dispersion = getDispersionPosition(activeClub);
+
+      // Calculate green hit probability (rough estimate)
+      const greenHitProb = () => {
+        const carryDiff = Math.abs(distance - activeClub.carry);
+        const distScore = Math.max(0, 1 - (carryDiff / (activeClub.carryStd * 2)));
+        const sideScore = Math.max(0, 1 - (Math.abs(activeClub.side) / 15));
+        return Math.round(distScore * sideScore * 100);
+      };
+
+      return (
+        <div className="flex flex-col lg:flex-row gap-6 p-6 bg-gray-900 min-h-screen">
+          {/* Main Chart */}
+          <div className="flex flex-col items-center">
+            <h1 className="text-2xl font-bold text-white mb-1">Approach Shot Dispersion</h1>
+            <p className="text-gray-400 text-sm mb-4">Pin distance: {distance} yards</p>
+
+            {/* Distance Slider */}
+            <div className="w-full max-w-md mb-4 px-4">
+              <input
+                type="range"
+                min="80"
+                max="190"
+                value={distance}
+                onChange={(e) => { setDistance(parseInt(e.target.value)); setSelectedClub(null); }}
+                className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-green-500"
+              />
+              <div className="flex justify-between text-gray-500 text-xs mt-1">
+                <span>80y</span>
+                <span>135y</span>
+                <span>190y</span>
+              </div>
+            </div>
+
+            {/* Club selector */}
+            <div className="flex flex-wrap gap-2 mb-4 justify-center max-w-lg">
+              {clubs.map(club => (
+                <button
+                  key={club.name}
+                  onClick={() => { setSelectedClub(club); setDistance(club.carry); }}
+                  className="px-3 py-1.5 rounded text-sm font-medium transition-all hover:scale-105"
+                  style={{
+                    backgroundColor: activeClub?.name === club.name ? club.color : '#374151',
+                    color: 'white',
+                    boxShadow: activeClub?.name === club.name ? `0 0 12px ${club.color}` : 'none'
+                  }}
+                >
+                  {club.name}
+                </button>
+              ))}
+            </div>
+
+            <svg width={width} height={height} className="rounded-xl shadow-2xl">
+              <defs>
+                {/* Course textures */}
+                <pattern id="fairwayPattern" patternUnits="userSpaceOnUse" width="20" height="20">
+                  <rect width="20" height="20" fill="#3d7a3d"/>
+                  <rect x="0" y="0" width="10" height="10" fill="#3a7a3a" opacity="0.3"/>
+                  <rect x="10" y="10" width="10" height="10" fill="#3a7a3a" opacity="0.3"/>
+                </pattern>
+                <pattern id="roughPattern" patternUnits="userSpaceOnUse" width="8" height="8">
+                  <rect width="8" height="8" fill="#2d5a2d"/>
+                  <circle cx="2" cy="2" r="1" fill="#3a6a3a" opacity="0.5"/>
+                  <circle cx="6" cy="6" r="1" fill="#3a6a3a" opacity="0.5"/>
+                </pattern>
+                <radialGradient id="greenGradient" cx="50%" cy="40%" r="60%">
+                  <stop offset="0%" stopColor="#2ecc71"/>
+                  <stop offset="50%" stopColor="#27ae60"/>
+                  <stop offset="100%" stopColor="#1e8449"/>
+                </radialGradient>
+                <radialGradient id="bunkerGradient" cx="30%" cy="30%" r="70%">
+                  <stop offset="0%" stopColor="#f5deb3"/>
+                  <stop offset="100%" stopColor="#daa520"/>
+                </radialGradient>
+                <filter id="greenShadow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feDropShadow dx="0" dy="4" stdDeviation="4" floodOpacity="0.3"/>
+                </filter>
+                <filter id="dispersionBlur" x="-50%" y="-50%" width="200%" height="200%">
+                  <feGaussianBlur stdDeviation="2" result="blur"/>
+                  <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                  </feMerge>
+                </filter>
+              </defs>
+
+              {/* Deep rough background */}
+              <rect x="0" y="0" width={width} height={height} fill="#1a3d1a"/>
+
+              {/* Light rough */}
+              <ellipse cx={greenCenterX} cy={greenCenterY + 100} rx="220" ry="280" fill="url(#roughPattern)"/>
+
+              {/* Fairway approach */}
+              <path
+                d={`M ${greenCenterX - 80} ${height}
+                    Q ${greenCenterX - 60} ${greenCenterY + 200} ${greenCenterX - 50} ${greenCenterY + 100}
+                    L ${greenCenterX - 40} ${greenCenterY + 50}
+                    Q ${greenCenterX} ${greenCenterY + 30} ${greenCenterX + 40} ${greenCenterY + 50}
+                    L ${greenCenterX + 50} ${greenCenterY + 100}
+                    Q ${greenCenterX + 60} ${greenCenterY + 200} ${greenCenterX + 80} ${height}
+                    Z`}
+                fill="url(#fairwayPattern)"
+              />
+
+              {/* Bunkers */}
+              <ellipse cx={greenCenterX - 85} cy={greenCenterY + 20} rx="30" ry="20" fill="url(#bunkerGradient)" transform="rotate(-15, ${greenCenterX - 85}, ${greenCenterY + 20})"/>
+              <ellipse cx={greenCenterX + 90} cy={greenCenterY - 10} rx="25" ry="18" fill="url(#bunkerGradient)" transform="rotate(20, ${greenCenterX + 90}, ${greenCenterY - 10})"/>
+              <ellipse cx={greenCenterX + 30} cy={greenCenterY - 80} rx="20" ry="15" fill="url(#bunkerGradient)"/>
+
+              {/* Fringe */}
+              <ellipse cx={greenCenterX} cy={greenCenterY} rx={greenWidth/2 + 15} ry={greenHeight/2 + 15} fill="#2d8a2d"/>
+
+              {/* Green */}
+              <ellipse
+                cx={greenCenterX}
+                cy={greenCenterY}
+                rx={greenWidth/2}
+                ry={greenHeight/2}
+                fill="url(#greenGradient)"
+                filter="url(#greenShadow)"
+              />
+
+              {/* Green contour lines */}
+              <ellipse cx={greenCenterX - 20} cy={greenCenterY - 30} rx="60" ry="40" fill="none" stroke="#1e7a1e" strokeWidth="0.5" opacity="0.4"/>
+              <ellipse cx={greenCenterX + 10} cy={greenCenterY + 20} rx="40" ry="30" fill="none" stroke="#1e7a1e" strokeWidth="0.5" opacity="0.4"/>
+
+              {/* Pin */}
+              <g>
+                {/* Hole */}
+                <ellipse cx={pinX} cy={pinY} rx="4" ry="2" fill="#1a1a1a"/>
+                {/* Flagstick */}
+                <line x1={pinX} y1={pinY} x2={pinX} y2={pinY - 50} stroke="#fff" strokeWidth="2"/>
+                {/* Flag */}
+                <polygon points={`${pinX},${pinY - 50} ${pinX + 25},${pinY - 42} ${pinX},${pinY - 34}`} fill="#ef4444"/>
+              </g>
+
+              {/* Distance rings from pin */}
+              {[10, 20, 30].map(d => (
+                <ellipse
+                  key={d}
+                  cx={pinX}
+                  cy={pinY}
+                  rx={d * scale}
+                  ry={d * scale * 0.7}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.15)"
+                  strokeWidth="1"
+                  strokeDasharray="4,4"
+                />
+              ))}
+
+              {/* Dispersion zone - 95% (2 std dev) */}
+              <ellipse
+                cx={dispersion.cx}
+                cy={dispersion.cy}
+                rx={dispersion.rx * 2}
+                ry={dispersion.ry * 2}
+                fill={activeClub.color}
+                fillOpacity="0.15"
+                stroke={activeClub.color}
+                strokeWidth="2"
+                strokeDasharray="8,4"
+                filter="url(#dispersionBlur)"
+              />
+
+              {/* Dispersion zone - 68% (1 std dev) */}
+              <ellipse
+                cx={dispersion.cx}
+                cy={dispersion.cy}
+                rx={dispersion.rx}
+                ry={dispersion.ry}
+                fill={activeClub.color}
+                fillOpacity="0.35"
+                stroke={activeClub.color}
+                strokeWidth="3"
+              />
+
+              {/* Center point (average landing spot) */}
+              <circle cx={dispersion.cx} cy={dispersion.cy} r="8" fill={activeClub.color} stroke="white" strokeWidth="3"/>
+
+              {/* Aim line */}
+              <line
+                x1={greenCenterX}
+                y1={height - 20}
+                x2={pinX}
+                y2={pinY}
+                stroke="rgba(255,255,255,0.2)"
+                strokeWidth="1"
+                strokeDasharray="10,10"
+              />
+
+              {/* Miss indicator */}
+              {activeClub.side !== 0 && (
+                <g>
+                  <line
+                    x1={pinX}
+                    y1={dispersion.cy}
+                    x2={dispersion.cx}
+                    y2={dispersion.cy}
+                    stroke={activeClub.side < 0 ? "#ef4444" : "#3b82f6"}
+                    strokeWidth="2"
+                    markerEnd="url(#arrowhead)"
+                  />
+                  <text
+                    x={(pinX + dispersion.cx) / 2}
+                    y={dispersion.cy - 10}
+                    fill={activeClub.side < 0 ? "#ef4444" : "#3b82f6"}
+                    fontSize="12"
+                    fontWeight="bold"
+                    textAnchor="middle"
+                  >
+                    {Math.abs(activeClub.side)}y {activeClub.side < 0 ? 'LEFT' : 'RIGHT'}
+                  </text>
+                </g>
+              )}
+
+              {/* Labels */}
+              <text x={greenCenterX} y={greenCenterY - greenHeight/2 - 25} fill="white" fontSize="14" fontWeight="bold" textAnchor="middle">
+                {activeClub.name} → {distance}y pin
+              </text>
+
+              {/* Shot position indicator */}
+              <g transform={`translate(${greenCenterX}, ${height - 40})`}>
+                <circle r="6" fill="#fff"/>
+                <text y="20" fill="#9ca3af" fontSize="11" textAnchor="middle">Your position</text>
+              </g>
+
+              {/* Yardage markers on fairway */}
+              {[100, 150].filter(y => y < distance).map(yards => {
+                const markerY = pinY + ((distance - yards) * scale);
+                return (
+                  <g key={yards}>
+                    <rect x={greenCenterX - 50} y={markerY - 1} width="100" height="2" fill="rgba(255,255,255,0.3)"/>
+                    <text x={greenCenterX - 55} y={markerY + 4} fill="#9ca3af" fontSize="10" textAnchor="end">{yards}y</text>
+                  </g>
+                );
+              })}
+            </svg>
+
+            <div className="flex gap-4 mt-3 text-xs text-gray-500">
+              <span className="flex items-center gap-1">
+                <span className="w-3 h-3 rounded-full bg-current opacity-30"></span> 68% zone
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-3 h-3 rounded-full border border-current border-dashed"></span> 95% zone
+              </span>
+            </div>
+          </div>
+
+          {/* Stats Panel */}
+          <div className="flex flex-col gap-4 lg:w-80">
+            {/* Shot Analysis */}
+            <div className="bg-gray-800 rounded-xl p-5 shadow-lg">
+              <h3 className="text-white font-bold text-lg mb-3 flex items-center gap-2">
+                <span className="w-4 h-4 rounded-full" style={{backgroundColor: activeClub.color}}></span>
+                {activeClub.name} from {distance}y
+              </h3>
+
+              <div className="space-y-3">
+                <div className="bg-gray-700 rounded-lg p-4">
+                  <div className="text-gray-400 text-xs uppercase mb-1">Expected Result</div>
+                  <div className="text-2xl font-bold" style={{color: activeClub.color}}>
+                    {distance === activeClub.carry ? 'Pin High' :
+                     distance > activeClub.carry ? `${distance - activeClub.carry}y Short` :
+                     `${activeClub.carry - distance}y Long`}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-gray-700 rounded-lg p-3">
+                    <div className="text-gray-400 text-xs uppercase">Club Carry</div>
+                    <div className="text-white text-xl font-bold font-mono">{activeClub.carry}y</div>
+                  </div>
+                  <div className="bg-gray-700 rounded-lg p-3">
+                    <div className="text-gray-400 text-xs uppercase">Lateral Miss</div>
+                    <div className={`text-xl font-bold font-mono ${activeClub.side < -5 ? 'text-red-400' : activeClub.side > 5 ? 'text-blue-400' : 'text-green-400'}`}>
+                      {activeClub.side > 0 ? '+' : ''}{activeClub.side}y
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-gray-700 rounded-lg p-3">
+                  <div className="text-gray-400 text-xs uppercase mb-1">Dispersion Window</div>
+                  <div className="text-white font-mono">
+                    {Math.round(activeClub.carry - activeClub.carryStd)}y - {Math.round(activeClub.carry + activeClub.carryStd)}y carry
+                  </div>
+                  <div className="text-gray-400 font-mono text-sm">
+                    ±{activeClub.sideStd}y lateral
+                  </div>
+                </div>
+
+                <div className="bg-gray-700 rounded-lg p-3">
+                  <div className="text-gray-400 text-xs uppercase mb-1">Aim Recommendation</div>
+                  <div className="text-white text-lg font-semibold">
+                    {activeClub.side < -10 ? '🎯 Aim 10-15y RIGHT of pin' :
+                     activeClub.side < -5 ? '🎯 Aim 5-10y RIGHT of pin' :
+                     activeClub.side > 10 ? '🎯 Aim 10-15y LEFT of pin' :
+                     activeClub.side > 5 ? '🎯 Aim 5-10y LEFT of pin' :
+                     '🎯 Aim at the pin'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Reference */}
+            <div className="bg-gray-800 rounded-xl p-5 shadow-lg">
+              <h3 className="text-white font-bold text-lg mb-3">Quick Club Selection</h3>
+              <div className="space-y-2">
+                {clubs.slice(3).map(club => ( // Show irons and wedges
+                  <div
+                    key={club.name}
+                    className={`flex items-center justify-between p-2 rounded cursor-pointer transition-all ${activeClub.name === club.name ? 'bg-gray-600' : 'hover:bg-gray-700'}`}
+                    onClick={() => { setSelectedClub(club); setDistance(club.carry); }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-3 h-3 rounded-full" style={{backgroundColor: club.color}}></span>
+                      <span className="text-white">{club.name}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-white font-mono">{club.carry}y</span>
+                      <span className={`ml-2 text-xs ${club.side < -5 ? 'text-red-400' : 'text-gray-400'}`}>
+                        {club.side < 0 ? `${Math.abs(club.side)}L` : club.side > 0 ? `${club.side}R` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Notes */}
+            <div className="bg-yellow-900/30 border border-yellow-700 rounded-xl p-4">
+              <h4 className="text-yellow-500 font-semibold mb-2">💡 Insight</h4>
+              <p className="text-yellow-200/80 text-sm">
+                Your 6i and 7i have a {Math.round((Math.abs(clubs.find(c => c.name === '6-Iron').side) + Math.abs(clubs.find(c => c.name === '7-Iron').side)) / 2)}y average left miss.
+                On pins tucked left, consider clubbing up and aiming center-right to use the miss pattern.
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    ReactDOM.render(<GreenDispersionChart />, document.getElementById('root'));
+  </script>
+</body>
+</html>
